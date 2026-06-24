@@ -5,6 +5,10 @@ from odoo import http
 from odoo import models, fields, api, _
 
 import functools
+import logging
+import time
+
+_logger = logging.getLogger(__name__)
 
 
 class StockPicking(models.Model):
@@ -34,11 +38,17 @@ class StockPicking(models.Model):
         strategy_order = self.env.user.company_id.outgoing_routing_order
 
         for rec in self:
+            t0 = time.perf_counter()
             all_operations = self.env['stock.move.line'].search([
                 ('picking_id', '=', rec.id),
             ])
+            result = rec.sort_operations(all_operations, strategy, strategy_order)
+            _logger.debug(
+                "_compute_operations_to_pick: picking=%s move_lines=%d sorted=%d in %.1fms",
+                rec.name, len(all_operations), len(result), (time.perf_counter() - t0) * 1000,
+            )
             rec.strategy_order_r = rec.get_strategy_string(strategy, strategy_order)
-            rec.operations_to_pick = rec.sort_operations(all_operations, strategy, strategy_order)
+            rec.operations_to_pick = result
 
     def sort_printer_picking_list(self, move_line_ids):
         """ sort list of pack operations by configured field

@@ -5,6 +5,10 @@ from odoo import api, models, fields
 from odoo.tools.float_utils import float_compare
 
 import functools
+import logging
+import time
+
+_logger = logging.getLogger(__name__)
 
 
 class StockQuant(models.Model):
@@ -28,14 +32,31 @@ class StockQuant(models.Model):
     def _update_reserved_quantity(self, product_id, location_id, quantity, lot_id=None, package_id=None, owner_id=None, strict=False):
         """ Updates reserved quantity in quants
         """
-        self = self.with_context(reservation_strategy=self.env.user.company_id.stock_reservation_strategy, reservation_quantity=quantity)
-        return super(StockQuant, self)._update_reserved_quantity(product_id, location_id, quantity, lot_id, package_id, owner_id, strict)
+        strategy = self.env.user.company_id.stock_reservation_strategy
+        _logger.debug(
+            "_update_reserved_quantity: product=%s location=%s qty=%.4f strategy=%s",
+            product_id.display_name, location_id.complete_name, quantity, strategy,
+        )
+        self = self.with_context(reservation_strategy=strategy, reservation_quantity=quantity)
+        t0 = time.perf_counter()
+        result = super(StockQuant, self)._update_reserved_quantity(product_id, location_id, quantity, lot_id, package_id, owner_id, strict)
+        _logger.debug(
+            "_update_reserved_quantity done: product=%s reserved=%d quants in %.1fms",
+            product_id.display_name, len(result), (time.perf_counter() - t0) * 1000,
+        )
+        return result
 
     def _gather(self, product_id, location_id, lot_id=None, package_id=None, owner_id=None, strict=False):
         """ Gather (and reorder, if required) quants
         """
         context = dict(self.env.context)
+        t0 = time.perf_counter()
         quants = super(StockQuant, self)._gather(product_id, location_id, lot_id=lot_id, package_id=package_id, owner_id=owner_id, strict=strict)
+        gather_ms = (time.perf_counter() - t0) * 1000
+        _logger.debug(
+            "_gather: product=%s location=%s strict=%s -> %d quants in %.1fms",
+            product_id.display_name, location_id.complete_name, strict, len(quants), gather_ms,
+        )
 
         if self._context.get('skip_ventor_reordering') or (product_id.categ_id and product_id.categ_id.removal_strategy_id)\
                 or location_id.removal_strategy_id:
@@ -45,7 +66,12 @@ class StockQuant(models.Model):
 
         func_reorder = getattr(self, '_reorder_{}'.format(strategy))
         if func_reorder:
+            t1 = time.perf_counter()
             quants = func_reorder(quants, product_id)
+            _logger.debug(
+                "_gather reorder_%s: product=%s -> %d quants in %.1fms",
+                strategy, product_id.display_name, len(quants), (time.perf_counter() - t1) * 1000,
+            )
 
         # mom taught us to clean after ourselves
         if context.get('reservation_strategy'):
@@ -94,6 +120,11 @@ class StockQuant(models.Model):
 
         for quant in quants:
             locations.setdefault(quant.location_id, []).append(quant)
+
+        _logger.debug(
+            "_reorder_quantity: product=%s required=%.4f quants=%d locations=%d",
+            product_id.display_name, required, len(quants), len(locations),
+        )
 
         for location in sorted(locations,
             key=lambda location: getattr(location, startegy, 'None'),

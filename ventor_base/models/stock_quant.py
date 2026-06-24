@@ -4,6 +4,10 @@
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError
 
+import logging
+
+_logger = logging.getLogger(__name__)
+
 
 class StockQuant(models.Model):
     _inherit = 'stock.quant'
@@ -41,5 +45,9 @@ class StockQuant(models.Model):
         return res
 
     def _apply_inventory(self):
+        _logger.info(
+            "_apply_inventory: %d quants, products: %s",
+            len(self), ', '.join(self.mapped('product_id.display_name')),
+        )
         res = super(StockQuant, self.with_context(validate_inventory=True))._apply_inventory()
         return res

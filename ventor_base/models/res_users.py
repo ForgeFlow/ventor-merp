@@ -2,8 +2,12 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl-3.0).
 
 import json
+import logging
+import time
 
 from odoo import api, models, fields
+
+_logger = logging.getLogger(__name__)
 
 
 class ResUsers(models.Model):
@@ -77,9 +81,11 @@ class ResUsers(models.Model):
                 user.ventor_base_version = ""
 
     def _compute_global_settings(self):
+        t0 = time.perf_counter()
         settings = []
 
-        for stock_picking_type in self.env['stock.picking.type'].search([]):
+        picking_types = self.env['stock.picking.type'].search([])
+        for stock_picking_type in picking_types:
             stock_picking_type_settings = stock_picking_type.get_warehouse_operation_settings()
             if stock_picking_type.code != 'outgoing':
                 stock_picking_type_settings['settings'].pop('check_shipping_information')
@@ -96,6 +102,10 @@ class ResUsers(models.Model):
             obj=obj,
             indent='    ',
             sort_keys=True
+        )
+        _logger.debug(
+            "_compute_global_settings: %d picking types serialized in %.1fms",
+            len(picking_types), (time.perf_counter() - t0) * 1000,
         )
 
     def _get_ventor_option_settings(self):

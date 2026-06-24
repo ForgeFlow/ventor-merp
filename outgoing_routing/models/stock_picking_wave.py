@@ -3,6 +3,11 @@
 
 from odoo import models, fields, api
 
+import logging
+import time
+
+_logger = logging.getLogger(__name__)
+
 
 class PickingWave(models.Model):
     _name = 'stock.picking.batch'
@@ -30,10 +35,15 @@ class PickingWave(models.Model):
     )
     def _compute_related_pack_operations(self):
         for rec in self:
+            t0 = time.perf_counter()
             res = self.env['stock.move.line']
             for picking in rec.picking_ids:
                 for operation in picking.move_line_ids:
                     res += operation
+            _logger.debug(
+                "_compute_related_pack_operations: wave=%s pickings=%d operations=%d in %.1fms",
+                rec.name, len(rec.picking_ids), len(res), (time.perf_counter() - t0) * 1000,
+            )
             rec.related_pack_operations = res
 
     @api.depends(

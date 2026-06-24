@@ -3,6 +3,11 @@
 
 from odoo import api, models, fields
 
+import logging
+import time
+
+_logger = logging.getLogger(__name__)
+
 
 class StockWarehouse(models.Model):
     _inherit = 'stock.warehouse'
@@ -20,6 +25,7 @@ class StockWarehouse(models.Model):
 
     def update_users_calculated_warehouse(self):
         for warehouse in self:
+            t0 = time.perf_counter()
             users = self.env['res.users'].with_context(active_test=False).search([
                 ('share', '=', False)])
             wh_ids = self.env['stock.warehouse'].with_context(active_test=False).search([
@@ -43,3 +49,8 @@ class StockWarehouse(models.Model):
                         'allowed_warehouse_ids',
                     ]
                 )
+            _logger.debug(
+                "update_users_calculated_warehouse: warehouse=%s total_users=%d modified=%d in %.1fms",
+                warehouse.name, len(users), len(modified_user_ids),
+                (time.perf_counter() - t0) * 1000,
+            )
